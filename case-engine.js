@@ -86,7 +86,7 @@ const state = {
   dosage: {},           // { impId_slotIdx: {sets,reps,loadtype,loadval,rationale} }
   otherInterventions: "",
   chartOpened: [],      // ids of chart review blocks the student has opened (only used when CHART_REVIEW is defined)
-  dischargePick: "", dischargeRationale: "", dischargeLocked: false  // only used when DISCHARGE_OPTIONS is defined
+  dischargePick: "", dischargeWhy: "", dischargeRationale: "", dischargeLocked: false  // only used when DISCHARGE_OPTIONS is defined
 };
 
 const TIER_DOT = { green: '<span class="tier-dot tier-green"></span>', yellow: '<span class="tier-dot tier-yellow"></span>', red: '<span class="tier-dot tier-red"></span>' };
@@ -731,6 +731,7 @@ function renderDischarge() {
   const title = (typeof DISCHARGE_TITLE !== 'undefined' && DISCHARGE_TITLE) || 'Progression & Discharge';
   const q = (typeof DISCHARGE_QUESTION !== 'undefined' && DISCHARGE_QUESTION) || 'What is your discharge recommendation?';
   const pq = (typeof DISCHARGE_PROMPT !== 'undefined' && DISCHARGE_PROMPT) || 'What would need to change for this plan to change?';
+  const DISCHARGE_WHY_PROMPT = (typeof DISCHARGE_WHY !== 'undefined' && DISCHARGE_WHY) || '';
   return `
     <div class="eyebrow">PROGRESSION &amp; DISCHARGE</div>
     <h1 class="stage-title">${title}</h1>
@@ -741,11 +742,15 @@ function renderDischarge() {
         return `<button class="tile ${isSel ? 'selected' : ''}" ${locked ? 'disabled' : `onclick="pickDischarge('${o.id}')"`}>${o.name}${o.desc ? `<span class="category-label" style="margin:3px 0 0 0;">${o.desc}</span>` : ''}</button>`;
       }).join('')}
     </div>
+    ${DISCHARGE_WHY_PROMPT ? `<div class="panel" style="margin-top:18px;">
+      <label style="font-weight:600; display:block; margin-bottom:10px;">${DISCHARGE_WHY_PROMPT} (minimum 10 words)</label>
+      <textarea id="dischargeWhyInput" placeholder="Type your reasoning here..." ${locked ? 'readonly' : ''} oninput="state.dischargeWhy = this.value; checkDischargeReady(); saveProgress();">${state.dischargeWhy}</textarea>
+    </div>` : ''}
     <div class="panel" style="margin-top:18px;">
       <label style="font-weight:600; display:block; margin-bottom:10px;">${pq} (minimum 10 words)</label>
       <textarea id="dischargeInput" placeholder="Type your reasoning here..." ${locked ? 'readonly' : ''} oninput="state.dischargeRationale = this.value; checkDischargeReady(); saveProgress();">${state.dischargeRationale}</textarea>
     </div>
-    <button class="btn" id="dischargeContinueBtn" disabled onclick="state.dischargeLocked = true; state.dischargeRationale = document.getElementById('dischargeInput').value; goTo(9);">Continue to Case Summary</button>
+    <button class="btn" id="dischargeContinueBtn" disabled onclick="state.dischargeLocked = true; state.dischargeRationale = document.getElementById('dischargeInput').value; const w = document.getElementById('dischargeWhyInput'); if (w) state.dischargeWhy = w.value; goTo(9);">Continue to Case Summary</button>
     <div class="note">${locked ? 'Your selection and response are locked in.' : "You won't be able to change your answer once you move on to the next page."}</div>
   `;
 }
@@ -754,7 +759,8 @@ function checkDischargeReady() {
   const btn = document.getElementById('dischargeContinueBtn');
   const ta = document.getElementById('dischargeInput');
   if (!btn || !ta) return;
-  btn.disabled = !(state.dischargePick && wordCount(ta.value) >= 10);
+  const w = document.getElementById('dischargeWhyInput');
+  btn.disabled = !(state.dischargePick && wordCount(ta.value) >= 10 && (!w || wordCount(w.value) >= 10));
 }
 function renderDischargeSummary() {
   if (!HAS_DISCHARGE) return '';
@@ -765,6 +771,7 @@ function renderDischargeSummary() {
     <div class="panel">
       ${o ? `<div class="feedback-item">${TIER_DOT[o.tier]}<span><strong>Your recommendation:</strong> ${o.name} — <em>${TIER_LABEL[o.tier]}</em></span></div>
       <div style="font-size:13.3px; margin-top:8px;">${o.reveal}</div>` : '<div>No recommendation selected.</div>'}
+      ${(typeof DISCHARGE_WHY !== 'undefined' && DISCHARGE_WHY) ? `<div style="font-size:13px; color:var(--ink-soft); margin-top:14px; margin-bottom:4px;">${DISCHARGE_WHY}</div><div style="font-size:13.5px;">${escapeHtml(state.dischargeWhy || '')}</div>` : ''}
       <div style="font-size:13px; color:var(--ink-soft); margin-top:14px; margin-bottom:4px;">${pq}</div>
       <div style="font-size:13.5px;">${escapeHtml(state.dischargeRationale || '')}</div>
     </div>
