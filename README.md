@@ -8,7 +8,7 @@ Case Activities for Synchronous Sessions — Therapeutic Exercise II Course
 - **Pilot Case: Right Shoulder Pain** — https://lentinz.github.io/Therapeutic-Exercise-II-Sync-Cases/Pilot%20Case_Shoulder%20Pain.html
 
 ### Module 2
-- **Case 2A:** _Coming soon_
+- **Case 2A: Weight of It** — https://lentinz.github.io/Therapeutic-Exercise-II-Sync-Cases/Case%202A_Weight%20of%20It.html
 - **Case 2B: Spinning Out** — https://lentinz.github.io/Therapeutic-Exercise-II-Sync-Cases/Case%202B_Spinning%20Out.html
 
 ### Module 3
