@@ -60,7 +60,14 @@ const AUTHOR_CREDIT = "Case author: Zachary Lentini, PT, DPT";
 // string, it's shown stacked above the author credit in the same fixed-position box. When it's left
 // undefined or empty, nothing changes (Cases 1 and 5B are unaffected).
 
-const STAGES = ["Welcome & Objectives","Case Intro","Subjective: Reflect","Subjective: Interview","Objective: Reflect","Objective: Examine","Impairment Priority","Treatment: Interventions & Dosage","Case Summary"];
+// Optional per-case "Progression & Discharge" stage (defined by DISCHARGE_OPTIONS in the case shell). When present it
+// sits between Treatment (index 7) and Case Summary, which then moves from index 8 to 9. Cases without it are unchanged.
+const HAS_DISCHARGE = (typeof DISCHARGE_OPTIONS !== 'undefined') && Array.isArray(DISCHARGE_OPTIONS) && DISCHARGE_OPTIONS.length > 0;
+// Optional per-case chart review panel on the Case Intro page (CHART_REVIEW = [{id,name,desc,result}]).
+const HAS_CHART = (typeof CHART_REVIEW !== 'undefined') && Array.isArray(CHART_REVIEW) && CHART_REVIEW.length > 0;
+const STAGES = ["Welcome & Objectives","Case Intro","Subjective: Reflect","Subjective: Interview","Objective: Reflect","Objective: Examine","Impairment Priority","Treatment: Interventions & Dosage"]
+  .concat(HAS_DISCHARGE ? [(typeof DISCHARGE_STAGE_LABEL !== 'undefined' && DISCHARGE_STAGE_LABEL) || "Progression & Discharge"] : [])
+  .concat(["Case Summary"]);
 let current = 0;
 let maxVisited = 0;
 
@@ -77,7 +84,9 @@ const state = {
   exerciseSlots: {},   // { impId: [ {type:'menu', idx} | {type:'other', text} ] }
   otherShown: {},       // { impId: true } — write-in input row is open but not yet committed to a slot
   dosage: {},           // { impId_slotIdx: {sets,reps,loadtype,loadval,rationale} }
-  otherInterventions: ""
+  otherInterventions: "",
+  chartOpened: [],      // ids of chart review blocks the student has opened (only used when CHART_REVIEW is defined)
+  dischargePick: "", dischargeRationale: "", dischargeLocked: false  // only used when DISCHARGE_OPTIONS is defined
 };
 
 const TIER_DOT = { green: '<span class="tier-dot tier-green"></span>', yellow: '<span class="tier-dot tier-yellow"></span>', red: '<span class="tier-dot tier-red"></span>' };
@@ -92,6 +101,7 @@ shuffleInPlace(SUBJ_QUESTIONS);
 shuffleInPlace(SCREENING);
 if (typeof DIFFERENTIAL !== 'undefined') shuffleInPlace(DIFFERENTIAL);
 shuffleInPlace(IMPSEARCH);
+if (HAS_DISCHARGE) shuffleInPlace(DISCHARGE_OPTIONS);
 Object.keys(EXERCISES).forEach(k => shuffleInPlace(EXERCISES[k]));
 
 
@@ -131,10 +141,12 @@ function render() {
   }
   document.getElementById('main').innerHTML = html;
   updateCaseRefVisibility();
+  refreshCaseRef();
   if (current === 6) initDragList();
   if (current === 0) checkWelcomeReady();
   if (current === 2) checkMinWords('subjOpenInput','subjContinueBtn',10);
   if (current === 5) checkMinWords('objOpenInput','objContinueBtn',10);
+  if (HAS_DISCHARGE && current === 8) checkDischargeReady();
   saveProgress();
 }
 
@@ -156,7 +168,9 @@ function checkWelcomeReady() {
   btn.disabled = !(nameEl.value.trim().length > 0 && ackEl.checked);
 }
 
-const RENDERERS = [renderWelcome, renderIntro, renderSubjOpen, renderSubjInterview, renderObjOpen, renderObjExamine, renderImpairments, renderTreatment, renderSummary];
+const RENDERERS = [renderWelcome, renderIntro, renderSubjOpen, renderSubjInterview, renderObjOpen, renderObjExamine, renderImpairments, renderTreatment]
+  .concat(HAS_DISCHARGE ? [renderDischarge] : [])
+  .concat([renderSummary]);
 
 const ACTIVITY_OBJECTIVES = [
   'Prioritize subjective and objective examination items under a limited-selection constraint that mirrors real clinical time pressure.',
@@ -225,7 +239,37 @@ function renderIntro() {
     <div class="panel">
       ${patientRows}
     </div>
-    <button class="btn" onclick="goTo(2)">Begin Subjective Interview</button>
+    ${renderChartReviewBlock()}
+    <button class="btn" ${HAS_CHART && !allChartOpened() ? 'disabled' : ''} onclick="goTo(2)">Begin Subjective Interview</button>
+    ${HAS_CHART && !allChartOpened() ? `<div class="note">Open all ${CHART_REVIEW.length} chart review blocks to continue.</div>` : ''}
+  `;
+}
+
+function allChartOpened() {
+  return !HAS_CHART || CHART_REVIEW.every(c => state.chartOpened.includes(c.id));
+}
+function openChartBlock(id) {
+  if (!state.chartOpened.includes(id)) state.chartOpened.push(id);
+  render();
+}
+function renderChartReviewBlock() {
+  if (!HAS_CHART) return '';
+  const title = (typeof CHART_REVIEW_TITLE !== 'undefined' && CHART_REVIEW_TITLE) || 'Chart Review';
+  const intro = (typeof CHART_REVIEW_INTRO !== 'undefined' && CHART_REVIEW_INTRO) || 'Before you see the patient, review her chart. Click each block to open it. All blocks must be opened to continue.';
+  return `
+    <div class="obj-category">
+      <h3>${title} <span class="counter"><strong>${state.chartOpened.length} / ${CHART_REVIEW.length}</strong> opened</span></h3>
+      <div class="cat-sub">${intro}</div>
+      <div class="tile-grid">
+        ${CHART_REVIEW.map(c => {
+          const open = state.chartOpened.includes(c.id);
+          return `<button class="tile ${open ? 'selected' : ''}" ${open ? 'disabled' : `onclick="openChartBlock('${c.id}')"`}>
+            <span class="category-label">${c.desc}</span>${c.name}
+          </button>`;
+        }).join('')}
+      </div>
+      ${CHART_REVIEW.filter(c => state.chartOpened.includes(c.id)).map(c => `<div class="finding"><span class="finding-tag">${c.name}</span>${c.result}</div>`).join('')}
+    </div>
   `;
 }
 
@@ -558,6 +602,7 @@ function renderDosageBlocks(priorities) {
   if (filled.length === 0) return '';
   return `
     <div class="eyebrow" style="margin-top:8px;">DOSAGE & RATIONALE</div>
+    ${(typeof DOSAGE_NOTE !== 'undefined' && DOSAGE_NOTE) ? `<div class="note" style="margin:0 0 12px 0;">${DOSAGE_NOTE}</div>` : ''}
     ${filled.map(impId => (state.exerciseSlots[impId]||[]).map((slot, slotIdx) => {
       const key = impId + '_' + slotIdx;
       const d = state.dosage[key] || {};
@@ -621,7 +666,7 @@ function renderDosageBlocks(priorities) {
             <option ${d.loadtype==='RPE'?'selected':''}>RPE</option>
           </select>
         </div>
-        <div class="dosage-field"><label>Load value</label><input type="text" id="loadval_${key}" placeholder="e.g. 3 lb or RPE 6" value="${d.loadval||''}" style="width:120px;" oninput="saveDosageField('${key}','loadval',this.value)"></div>
+        <div class="dosage-field"><label>Load value</label><input type="text" id="loadval_${key}" placeholder="${(typeof LOAD_PLACEHOLDER !== 'undefined' && LOAD_PLACEHOLDER) || 'e.g. 3 lb or RPE 6'}" value="${d.loadval||''}" style="width:120px;" oninput="saveDosageField('${key}','loadval',this.value)"></div>
       `;
 
       return `
@@ -679,6 +724,52 @@ function completeTreatment() {
   const el = document.getElementById('otherIntInput');
   if (el) state.otherInterventions = el.value;
   goTo(8);
+}
+
+function renderDischarge() {
+  const locked = state.dischargeLocked;
+  const title = (typeof DISCHARGE_TITLE !== 'undefined' && DISCHARGE_TITLE) || 'Progression & Discharge';
+  const q = (typeof DISCHARGE_QUESTION !== 'undefined' && DISCHARGE_QUESTION) || 'What is your discharge recommendation?';
+  const pq = (typeof DISCHARGE_PROMPT !== 'undefined' && DISCHARGE_PROMPT) || 'What would need to change for this plan to change?';
+  return `
+    <div class="eyebrow">PROGRESSION &amp; DISCHARGE</div>
+    <h1 class="stage-title">${title}</h1>
+    <p class="lede">${q}${locked ? ' Your selection is locked in.' : ' Choose one. Once you continue, your answer is locked in.'}</p>
+    <div class="tile-grid" style="grid-template-columns:1fr;">
+      ${DISCHARGE_OPTIONS.map(o => {
+        const isSel = state.dischargePick === o.id;
+        return `<button class="tile ${isSel ? 'selected' : ''}" ${locked ? 'disabled' : `onclick="pickDischarge('${o.id}')"`}>${o.name}${o.desc ? `<span class="category-label" style="margin:3px 0 0 0;">${o.desc}</span>` : ''}</button>`;
+      }).join('')}
+    </div>
+    <div class="panel" style="margin-top:18px;">
+      <label style="font-weight:600; display:block; margin-bottom:10px;">${pq} (minimum 10 words)</label>
+      <textarea id="dischargeInput" placeholder="Type your reasoning here..." ${locked ? 'readonly' : ''} oninput="state.dischargeRationale = this.value; checkDischargeReady(); saveProgress();">${state.dischargeRationale}</textarea>
+    </div>
+    <button class="btn" id="dischargeContinueBtn" disabled onclick="state.dischargeLocked = true; state.dischargeRationale = document.getElementById('dischargeInput').value; goTo(9);">Continue to Case Summary</button>
+    <div class="note">${locked ? 'Your selection and response are locked in.' : "You won't be able to change your answer once you move on to the next page."}</div>
+  `;
+}
+function pickDischarge(id) { state.dischargePick = id; render(); }
+function checkDischargeReady() {
+  const btn = document.getElementById('dischargeContinueBtn');
+  const ta = document.getElementById('dischargeInput');
+  if (!btn || !ta) return;
+  btn.disabled = !(state.dischargePick && wordCount(ta.value) >= 10);
+}
+function renderDischargeSummary() {
+  if (!HAS_DISCHARGE) return '';
+  const o = DISCHARGE_OPTIONS.find(x => x.id === state.dischargePick);
+  const pq = (typeof DISCHARGE_PROMPT !== 'undefined' && DISCHARGE_PROMPT) || 'What would need to change for this plan to change?';
+  return `
+    <h1 class="stage-title" style="font-size:19px; margin-top:26px;">Progression &amp; Discharge</h1>
+    <div class="panel">
+      ${o ? `<div class="feedback-item">${TIER_DOT[o.tier]}<span><strong>Your recommendation:</strong> ${o.name} — <em>${TIER_LABEL[o.tier]}</em></span></div>
+      <div style="font-size:13.3px; margin-top:8px;">${o.reveal}</div>` : '<div>No recommendation selected.</div>'}
+      <div style="font-size:13px; color:var(--ink-soft); margin-top:14px; margin-bottom:4px;">${pq}</div>
+      <div style="font-size:13.5px;">${escapeHtml(state.dischargeRationale || '')}</div>
+    </div>
+    <p class="lede">Your written response is not scored — it's a focus of our large-group debrief.</p>
+  `;
 }
 
 function wasItemSelected(id) {
@@ -784,7 +875,7 @@ function renderSummary() {
         return `<div class="feedback-item">${dot}<span><strong>Priority #${i+1}:</strong> ${imp.name}${tierLabel}</span></div>`;
       }).join('') || '<div class="summary-row"><span>No impairments prioritized</span><span>—</span></div>'}
     </div>
-    <p class="lede">Tiers for your prioritized impairments are shown here for reference — we'll discuss the reasoning behind your ranking together in the debrief.</p>
+    <p class="lede">Tiers for your prioritized impairments are shown here for reference — we'll discuss the reasoning behind your ranking together in the debrief.${(typeof IDEAL_RANKING_NOTE !== 'undefined' && IDEAL_RANKING_NOTE) ? ' ' + IDEAL_RANKING_NOTE : ''}</p>
 
     <h1 class="stage-title" style="font-size:19px; margin-top:26px;">Intervention Selection &amp; Dosage</h1>
     <div class="panel">
@@ -813,6 +904,8 @@ function renderSummary() {
     </div>
     <p class="lede">This section is not scored against a tier system — it's the main focus of our large-group debrief.</p>
 
+    ${renderDischargeSummary()}
+
     <div id="printBar">
       <button class="btn" onclick="clearSavedProgress(); window.print();">Download / Print Certificate</button>
       <button class="btn secondary" onclick="location.reload()">Restart Case</button>
@@ -828,7 +921,14 @@ function caseRefContentHtml() {
   const scene = (typeof CASE_SCENE !== 'undefined' && CASE_SCENE) ? `<p style="font-style:italic; font-size:12.5px; color:var(--ink-soft); margin:0 0 12px 0;">${CASE_SCENE}</p>` : '';
   const patientRows = (typeof PATIENT_INFO !== 'undefined' ? PATIENT_INFO : [])
     .map(p => `<p style="margin:0 0 8px 0; font-size:12.5px;"><strong>${p.label}:</strong> ${p.value}</p>`).join('');
-  return `${img}${scene}<div>${patientRows}</div>`;
+  const chart = (HAS_CHART && state.chartOpened.length)
+    ? `<div style="border-top:1px solid var(--line); margin-top:12px; padding-top:10px;"><div style="font-weight:600; font-size:12px; color:var(--teal); margin-bottom:6px;">${(typeof CHART_REVIEW_TITLE !== 'undefined' && CHART_REVIEW_TITLE) || 'Chart Review'}</div>${CHART_REVIEW.filter(c => state.chartOpened.includes(c.id)).map(c => `<p style="margin:0 0 8px 0; font-size:12.5px;"><strong>${c.name}:</strong> ${c.result}</p>`).join('')}</div>`
+    : '';
+  return `${img}${scene}<div>${patientRows}</div>${chart}`;
+}
+function refreshCaseRef() {
+  const body = document.getElementById('caseRefBody');
+  if (body) body.innerHTML = caseRefContentHtml();
 }
 
 function ensureCaseRefSidebar() {
