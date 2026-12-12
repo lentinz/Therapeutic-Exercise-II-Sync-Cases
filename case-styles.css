@@ -123,3 +123,7 @@
   #certGroupNameLive { border-bottom: 1px dashed rgba(255,255,255,0.5); padding-bottom: 2px; }
   .panel.takeaways-panel { background: var(--teal-dim); border-color: var(--teal); border-left: 4px solid var(--teal); }
   .takeaways-panel h3 { color: var(--teal); }
+  /* Carried-forward consequence note (optional CONSEQUENCES) and decision-stage context box (optional DECISION_STAGES) */
+  .panel.carry-panel { background: var(--ochre-dim); border-color: var(--ochre); border-left: 4px solid var(--ochre); font-size: 14px; }
+  .carry-label { font-size: 11.5px; font-weight: 600; color: var(--ochre); letter-spacing: 0.02em; margin-bottom: 4px; text-transform: uppercase; }
+  .decision-context { font-size: 14px; }

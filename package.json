@@ -7,6 +7,7 @@
     "build": "node build/encrypt.js"
   },
   "devDependencies": {
+    "docx": "^8.5.0",
     "staticrypt": "^3.5.4"
   }
 }

@@ -10,6 +10,8 @@
 // ============================================================
 
 const COURSE_TITLE = "DPHT 7250: THERAPEUTIC EXERCISE II";
+// Optional per-case override for the screening section's title (SCREEN_TITLE) and subtitle (SCREEN_SUB).
+const SCREEN_SECTION_TITLE = (typeof SCREEN_TITLE !== 'undefined' && SCREEN_TITLE) || 'Safety and Gross Movement Screening';
 const STORAGE_KEY = 'caseProgress::' + CASE_NUMBER + '::' + CASE_TITLE;
 
 function saveProgress() {
@@ -65,9 +67,25 @@ const AUTHOR_CREDIT = "Case author: Zachary Lentini, PT, DPT";
 const HAS_DISCHARGE = (typeof DISCHARGE_OPTIONS !== 'undefined') && Array.isArray(DISCHARGE_OPTIONS) && DISCHARGE_OPTIONS.length > 0;
 // Optional per-case chart review panel on the Case Intro page (CHART_REVIEW = [{id,name,desc,result}]).
 const HAS_CHART = (typeof CHART_REVIEW !== 'undefined') && Array.isArray(CHART_REVIEW) && CHART_REVIEW.length > 0;
+// Optional per-case decision stages (DECISION_STAGES = [{id, label, eyebrow, title, intro, parts:[{id, heading, context,
+// instruction, limit, options:[{id, name, desc?, tier | conditionalTier, reveal}]}]}]). Each one is a tiered pick-N stage
+// (e.g. a patient-education or follow-up-visit decision) placed after Treatment and before Discharge/Summary, in array
+// order. Parts inside a stage unlock one at a time. Picks can be changed until the group continues, then they lock.
+const DECISION_LIST = (typeof DECISION_STAGES !== 'undefined' && Array.isArray(DECISION_STAGES)) ? DECISION_STAGES : [];
+// Optional per-case carried-forward consequences (CONSEQUENCES = [{id, trigger:[itemIds], stage, part?, text, summary}]).
+// When ANY trigger item was picked earlier, `text` appears as a short "carried forward" note on the named later stage
+// ('impairments', 'treatment', a decision stage id, or 'discharge'; `part` optionally pins it above one decision-stage
+// part), and `summary` is listed on the Case Summary. A consequence never rewrites earlier content.
+const CONSEQUENCE_LIST = (typeof CONSEQUENCES !== 'undefined' && Array.isArray(CONSEQUENCES)) ? CONSEQUENCES : [];
+const STAGE_KEYS = ['welcome','intro','subjOpen','subjInterview','objOpen','objExamine','impairments','treatment']
+  .concat(DECISION_LIST.map(d => 'decision:' + d.id))
+  .concat(HAS_DISCHARGE ? ['discharge'] : [])
+  .concat(['summary']);
 const STAGES = ["Welcome & Objectives","Case Intro","Subjective: Reflect","Subjective: Interview","Objective: Reflect","Objective: Examine","Impairment Priority","Treatment: Interventions & Dosage"]
+  .concat(DECISION_LIST.map(d => d.label || d.title))
   .concat(HAS_DISCHARGE ? [(typeof DISCHARGE_STAGE_LABEL !== 'undefined' && DISCHARGE_STAGE_LABEL) || "Progression & Discharge"] : [])
   .concat(["Case Summary"]);
+function stageIndex(key) { return STAGE_KEYS.indexOf(key); }
 let current = 0;
 let maxVisited = 0;
 
@@ -86,7 +104,9 @@ const state = {
   dosage: {},           // { impId_slotIdx: {sets,reps,loadtype,loadval,rationale} }
   otherInterventions: "",
   chartOpened: [],      // ids of chart review blocks the student has opened (only used when CHART_REVIEW is defined)
-  dischargePick: "", dischargeWhy: "", dischargeRationale: "", dischargeLocked: false  // only used when DISCHARGE_OPTIONS is defined
+  dischargePick: "", dischargeWhy: "", dischargeRationale: "", dischargeLocked: false,  // only used when DISCHARGE_OPTIONS is defined
+  decisionPicks: {},    // { partId: [optionIds] } — only used when DECISION_STAGES is defined
+  decisionLocked: {}    // { stageId: true }
 };
 
 const TIER_DOT = { green: '<span class="tier-dot tier-green"></span>', yellow: '<span class="tier-dot tier-yellow"></span>', red: '<span class="tier-dot tier-red"></span>' };
@@ -102,6 +122,7 @@ shuffleInPlace(SCREENING);
 if (typeof DIFFERENTIAL !== 'undefined') shuffleInPlace(DIFFERENTIAL);
 shuffleInPlace(IMPSEARCH);
 if (HAS_DISCHARGE) shuffleInPlace(DISCHARGE_OPTIONS);
+DECISION_LIST.forEach(d => (d.parts || []).forEach(p => { if (p.shuffle !== false) shuffleInPlace(p.options); }));
 Object.keys(EXERCISES).forEach(k => shuffleInPlace(EXERCISES[k]));
 
 
@@ -146,7 +167,7 @@ function render() {
   if (current === 0) checkWelcomeReady();
   if (current === 2) checkMinWords('subjOpenInput','subjContinueBtn',10);
   if (current === 5) checkMinWords('objOpenInput','objContinueBtn',10);
-  if (HAS_DISCHARGE && current === 8) checkDischargeReady();
+  if (STAGE_KEYS[current] === 'discharge') checkDischargeReady();
   saveProgress();
 }
 
@@ -169,6 +190,7 @@ function checkWelcomeReady() {
 }
 
 const RENDERERS = [renderWelcome, renderIntro, renderSubjOpen, renderSubjInterview, renderObjOpen, renderObjExamine, renderImpairments, renderTreatment]
+  .concat(DECISION_LIST.map(d => () => renderDecisionStage(d)))
   .concat(HAS_DISCHARGE ? [renderDischarge] : [])
   .concat([renderSummary]);
 
@@ -380,7 +402,7 @@ function renderObjExamine() {
   const hasDifferential = typeof DIFFERENTIAL !== 'undefined' && DIFFERENTIAL.length > 0;
   const locked = state.objLocked;
   const categories = [
-    { title: 'Safety and Gross Movement Screening', sub: 'Rule out non-musculoskeletal sources and assess gross movement patterns', items: SCREENING, picked: state.screeningPicked, limit: SCREEN_LIMIT, toggleFn: 'toggleScreening' },
+    { title: SCREEN_SECTION_TITLE, sub: (typeof SCREEN_SUB !== 'undefined' && SCREEN_SUB) || 'Rule out non-musculoskeletal sources and assess gross movement patterns', items: SCREENING, picked: state.screeningPicked, limit: SCREEN_LIMIT, toggleFn: 'toggleScreening' },
     { title: 'Body Structure & Function Measurements', sub: 'Only impairments revealed here will be available to prioritize next', items: IMPSEARCH, picked: state.impairmentSearchPicked, limit: IMPSEARCH_LIMIT, toggleFn: 'toggleImpSearch' }
   ];
   if (hasDifferential) {
@@ -440,6 +462,7 @@ function renderImpairments() {
   return `
     <div class="eyebrow">IMPAIRMENT PRIORITY</div>
     <h1 class="stage-title">Rank the Impairments You Found</h1>
+    ${renderConsequenceNotes('impairments')}
     <p class="lede">Only impairments you revealed during the objective exam appear here. Drag to reorder — the top ${maxRank} will carry forward to treatment, and this order is locked once you continue: ${slotPlanSentence(maxRank)}</p>
     <ul class="imp-drag-list" id="impDragList">
       ${state.impairmentOrder.map((id, idx) => {
@@ -503,6 +526,7 @@ function renderTreatment() {
   return `
     <div class="eyebrow">TREATMENT — EXERCISE & DOSAGE</div>
     <h1 class="stage-title">Select Interventions and Prescribe Dosage</h1>
+    ${renderConsequenceNotes('treatment')}
     <p class="lede">${slotPlanSentence(priorities.length)} For each slot, pick a listed option or write in your own.</p>
     ${priorities.map((impId, rankIdx) => {
       const rank = rankIdx + 1;
@@ -723,7 +747,7 @@ function allSlotsFilledAndDosed(priorities) {
 function completeTreatment() {
   const el = document.getElementById('otherIntInput');
   if (el) state.otherInterventions = el.value;
-  goTo(8);
+  goTo(stageIndex('treatment') + 1);
 }
 
 function renderDischarge() {
@@ -735,6 +759,7 @@ function renderDischarge() {
   return `
     <div class="eyebrow">PROGRESSION &amp; DISCHARGE</div>
     <h1 class="stage-title">${title}</h1>
+    ${renderConsequenceNotes('discharge')}
     <p class="lede">${q}${locked ? ' Your selection is locked in.' : ' Choose one. Once you continue, your answer is locked in.'}</p>
     <div class="tile-grid" style="grid-template-columns:1fr;">
       ${DISCHARGE_OPTIONS.map(o => {
@@ -750,7 +775,7 @@ function renderDischarge() {
       <label style="font-weight:600; display:block; margin-bottom:10px;">${pq} (minimum 10 words)</label>
       <textarea id="dischargeInput" placeholder="Type your reasoning here..." ${locked ? 'readonly' : ''} oninput="state.dischargeRationale = this.value; checkDischargeReady(); saveProgress();">${state.dischargeRationale}</textarea>
     </div>
-    <button class="btn" id="dischargeContinueBtn" disabled onclick="state.dischargeLocked = true; state.dischargeRationale = document.getElementById('dischargeInput').value; const w = document.getElementById('dischargeWhyInput'); if (w) state.dischargeWhy = w.value; goTo(9);">Continue to Case Summary</button>
+    <button class="btn" id="dischargeContinueBtn" disabled onclick="state.dischargeLocked = true; state.dischargeRationale = document.getElementById('dischargeInput').value; const w = document.getElementById('dischargeWhyInput'); if (w) state.dischargeWhy = w.value; goTo(stageIndex('summary'));">Continue to Case Summary</button>
     <div class="note">${locked ? 'Your selection and response are locked in.' : "You won't be able to change your answer once you move on to the next page."}</div>
   `;
 }
@@ -779,11 +804,129 @@ function renderDischargeSummary() {
   `;
 }
 
+// ---------- Decision stages (optional, DECISION_STAGES) ----------
+function decisionPicked(partId) {
+  if (!state.decisionPicks[partId]) state.decisionPicks[partId] = [];
+  return state.decisionPicks[partId];
+}
+function decisionPartComplete(part) { return decisionPicked(part.id).length >= part.limit; }
+function toggleDecision(stageId, partId, optId) {
+  const stage = DECISION_LIST.find(d => d.id === stageId);
+  if (!stage || state.decisionLocked[stageId]) return;
+  const part = stage.parts.find(p => p.id === partId);
+  const arr = decisionPicked(partId);
+  const i = arr.indexOf(optId);
+  if (i >= 0) arr.splice(i, 1);
+  else if (part.limit === 1) { arr.length = 0; arr.push(optId); }
+  else if (arr.length < part.limit) arr.push(optId);
+  render();
+}
+function continueDecision(stageId) {
+  state.decisionLocked[stageId] = true;
+  goTo(stageIndex('decision:' + stageId) + 1);
+}
+function renderDecisionStage(stage) {
+  const locked = !!state.decisionLocked[stage.id];
+  const parts = stage.parts || [];
+  const allDone = parts.every(decisionPartComplete);
+  const nextLabel = STAGES[stageIndex('decision:' + stage.id) + 1] || 'Next';
+  return `
+    <div class="eyebrow">${stage.eyebrow || (stage.label || stage.title).toUpperCase()}</div>
+    <h1 class="stage-title">${stage.title}</h1>
+    ${stage.intro ? `<p class="lede">${stage.intro}${locked ? ' Your selections are locked in.' : ''}</p>` : ''}
+    ${renderConsequenceNotes('decision:' + stage.id)}
+    ${parts.map((part, i) => {
+      const unlocked = locked || i === 0 || decisionPartComplete(parts[i - 1]);
+      const picked = decisionPicked(part.id);
+      if (!unlocked) {
+        return `<div class="obj-category obj-category-locked"><h3>${part.heading || ''}</h3><div class="locked-message">&#128274; Complete the part above to unlock this one.</div></div>`;
+      }
+      return `
+        <div class="obj-category">
+          ${part.heading ? `<h3>${part.heading}</h3>` : ''}
+          ${renderConsequenceNotes('decision:' + stage.id, part.id)}
+          ${part.context ? `<div class="panel dim decision-context">${part.context}</div>` : ''}
+          <div class="cat-sub">${part.instruction || ''} <span class="counter"><strong>${picked.length} / ${part.limit}</strong></span></div>
+          <div class="tile-grid" style="grid-template-columns:1fr;">
+            ${part.options.map(o => {
+              const isSel = picked.includes(o.id);
+              const full = part.limit > 1 && picked.length >= part.limit && !isSel;
+              const inert = locked || full;
+              return `<button class="tile ${isSel ? 'selected' : ''}" ${inert ? 'disabled' : `onclick="toggleDecision('${stage.id}','${part.id}','${o.id}')"`}>
+                ${o.name ? `<span style="display:block;">${o.name}</span>` : ''}${o.desc ? `<span class="category-label" style="margin:3px 0 0 0; font-weight:400;">${o.desc}</span>` : ''}
+              </button>`;
+            }).join('')}
+          </div>
+        </div>`;
+    }).join('')}
+    <button class="btn" ${allDone ? '' : 'disabled'} onclick="continueDecision('${stage.id}')">Continue to ${nextLabel}</button>
+    <div class="note">${locked ? 'Your selections are locked in.' : "You can change your picks until you continue. After that they're locked in."}</div>
+  `;
+}
+function renderDecisionSummary() {
+  if (!DECISION_LIST.length) return '';
+  return DECISION_LIST.map(stage => `
+    <h1 class="stage-title" style="font-size:19px; margin-top:26px;">${stage.summaryTitle || stage.title}</h1>
+    ${(stage.parts || []).map(part => `
+      <div class="panel">
+        <div style="font-weight:600; margin-bottom:8px;">${part.summaryLabel || part.heading || stage.title}</div>
+        ${decisionPicked(part.id).map(id => {
+          const o = part.options.find(x => x.id === id);
+          if (!o) return '';
+          const t = resolveTier(o);
+          return `<div class="feedback-item" style="flex-direction:column; gap:4px;">
+            <div style="display:flex; gap:10px;">${TIER_DOT[t]}<span>${o.name} — <em>${TIER_LABEL[t]}</em></span></div>
+            ${o.reveal ? `<div style="font-size:13px; color:var(--ink-soft); margin-left:20px;">${o.reveal}</div>` : ''}
+            ${o.conditionalTier ? `<div style="font-size:12px; color:var(--ink-soft); margin-left:20px;">${o.conditionalTier.explanation}</div>` : ''}
+          </div>`;
+        }).join('') || '<div>No selections.</div>'}
+      </div>
+    `).join('')}
+  `).join('');
+}
+
+// ---------- Carried-forward consequences (optional, CONSEQUENCES) ----------
+function triggeredConsequences() {
+  return CONSEQUENCE_LIST.filter(c => (c.trigger || []).some(id => wasItemSelected(id)));
+}
+function renderConsequenceNotes(stageKey, partId) {
+  const notes = triggeredConsequences().filter(c => {
+    const key = (c.stage === 'impairments' || c.stage === 'treatment' || c.stage === 'discharge') ? c.stage : 'decision:' + c.stage;
+    return key === stageKey && ((partId || null) === (c.part || null));
+  });
+  if (!notes.length) return '';
+  return notes.map(c => `<div class="panel carry-panel"><div class="carry-label">Carried forward from earlier in the case</div>${c.text}</div>`).join('');
+}
+function itemNameById(id) {
+  const pools = [SUBJ_QUESTIONS, SCREENING, (typeof DIFFERENTIAL !== 'undefined' ? DIFFERENTIAL : []), IMPSEARCH, (HAS_DISCHARGE ? DISCHARGE_OPTIONS : [])];
+  DECISION_LIST.forEach(d => (d.parts || []).forEach(p => pools.push(p.options)));
+  for (const pool of pools) { const it = pool.find(x => x.id === id); if (it) return it.q || it.name; }
+  return id;
+}
+function renderConsequenceSummary() {
+  const hits = triggeredConsequences();
+  if (!hits.length) return '';
+  return `
+    <h1 class="stage-title" style="font-size:19px; margin-top:26px;">How Earlier Choices Carried Forward</h1>
+    <div class="panel">
+      ${hits.map(c => {
+        const causes = (c.trigger || []).filter(id => wasItemSelected(id)).map(itemNameById);
+        return `<div class="feedback-item" style="flex-direction:column; gap:4px;">
+          <div><strong>Because you chose:</strong> ${causes.map(x => /^[“"]/.test(x) ? x : '“' + x + '”').join('; ')}</div>
+          <div style="font-size:13.3px;">${c.summary || c.text}</div>
+        </div>`;
+      }).join('')}
+    </div>
+  `;
+}
+
 function wasItemSelected(id) {
   return state.subjPicked.includes(id) ||
     state.screeningPicked.includes(id) ||
     (state.differentialPicked || []).includes(id) ||
-    state.impairmentSearchPicked.includes(id);
+    state.impairmentSearchPicked.includes(id) ||
+    (state.dischargePick === id) ||
+    Object.values(state.decisionPicks || {}).some(arr => (arr || []).includes(id));
 }
 
 function resolveTier(item) {
@@ -869,7 +1012,7 @@ function renderSummary() {
     <h1 class="stage-title" style="font-size:19px;">Subjective &amp; Objective — Choice Quality</h1>
     <p class="lede">Each item you selected is now revealed as green (strong), yellow (acceptable, not optimal), or red (not well advised).</p>
     ${tierFeedbackBlock('Subjective Questions', state.subjPicked, SUBJ_QUESTIONS)}
-    ${tierFeedbackBlock('Safety and Gross Movement Screening', state.screeningPicked, SCREENING)}
+    ${tierFeedbackBlock(SCREEN_SECTION_TITLE, state.screeningPicked, SCREENING)}
     ${(typeof DIFFERENTIAL !== 'undefined' && DIFFERENTIAL.length > 0) ? tierFeedbackBlock('Differential Diagnosis Assessments', state.differentialPicked, DIFFERENTIAL) : ''}
     ${tierFeedbackBlock('Body Structure & Function Measurements', state.impairmentSearchPicked, IMPSEARCH)}
 
@@ -911,7 +1054,11 @@ function renderSummary() {
     </div>
     <p class="lede">This section is not scored against a tier system — it's the main focus of our large-group debrief.</p>
 
+    ${renderDecisionSummary()}
+
     ${renderDischargeSummary()}
+
+    ${renderConsequenceSummary()}
 
     <div id="printBar">
       <button class="btn" onclick="clearSavedProgress(); window.print();">Download / Print Certificate</button>

@@ -12,7 +12,7 @@ Case Activities for Synchronous Sessions — Therapeutic Exercise II Course
 - **Case 2B: Spinning Out** — https://lentinz.github.io/Therapeutic-Exercise-II-Sync-Cases/Case%202B_Spinning%20Out.html
 
 ### Module 3
-- **Case 3A:** _Coming soon_
+- **Case 3A: False Alarm** — https://lentinz.github.io/Therapeutic-Exercise-II-Sync-Cases/Case%203A_False%20Alarm.html
 - **Case 3B:** _Coming soon_
 
 ### Module 4
@@ -61,6 +61,14 @@ Case content is never edited in the encrypted files that ship on Pages. Instead:
 Pick a new passphrase at the start of each term, re-run the build with it, and commit the newly-encrypted output. The
 old passphrase stops working the moment the new build is pushed — there's nothing else to revoke. Don't post the
 passphrase anywhere public; share it the way you'd share any other one-time course code.
+
+### Instructor guides
+
+`build/build_guide.js` generates a case's Word instructor guide from its plaintext shell (run it locally; never commit
+the plaintext shell or the guide):
+```
+node build/build_guide.js "path/to/plaintext case.html" case-engine.js "Instructor_Guide.docx"
+```
 
 ### If you need to verify a build yourself
 
