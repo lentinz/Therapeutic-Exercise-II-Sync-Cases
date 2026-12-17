@@ -249,9 +249,21 @@ function renderWelcome() {
     <button class="btn" id="welcomeContinueBtn" disabled onclick="saveAndGo('groupNameInput','groupName',1)">Begin</button>
   `;
 }
+// Intro image sizing. Optional per-case CASE_IMAGE_MODE:
+//   'banner' (default, unchanged for existing cases): full-width 260px strip, cropped to fit; CASE_IMAGE_POSITION
+//            (default 'center 30%') sets which part of the image stays in view.
+//   'natural': shows the whole image at its own proportions (any width/height ratio), full width of the column,
+//            capped at 520px tall so a portrait image doesn't push the content off screen. Nothing is cropped.
+function introImageStyle() {
+  const mode = (typeof CASE_IMAGE_MODE !== 'undefined' && CASE_IMAGE_MODE) || 'banner';
+  const base = 'border:1px solid var(--line); margin-bottom:18px; display:block;';
+  if (mode === 'natural') return 'max-width:100%; width:auto; height:auto; max-height:520px; margin-left:auto; margin-right:auto; ' + base;
+  const pos = (typeof CASE_IMAGE_POSITION !== 'undefined' && CASE_IMAGE_POSITION) || 'center 30%';
+  return 'width:100%; height:260px; object-fit:cover; object-position:' + pos + '; ' + base;
+}
 function renderIntro() {
   const imageBlock = (typeof CASE_IMAGE !== 'undefined' && CASE_IMAGE)
-    ? `<img src="${CASE_IMAGE}" alt="${(typeof CASE_IMAGE_ALT !== 'undefined' && CASE_IMAGE_ALT) || (CASE_TITLE + ' — clinical scene')}" style="width:100%; height:260px; object-fit:cover; object-position:center 30%; border:1px solid var(--line); margin-bottom:18px; display:block;">`
+    ? `<img src="${CASE_IMAGE}" alt="${(typeof CASE_IMAGE_ALT !== 'undefined' && CASE_IMAGE_ALT) || (CASE_TITLE + ' — clinical scene')}" style="${introImageStyle()}">`
     : `<div style="width:100%; height:220px; border:1px dashed var(--line-strong); background:var(--paper-dim); margin-bottom:18px; display:flex; align-items:center; justify-content:center;"><span style="color:var(--ink-soft); font-size:13.5px;">Image placeholder — patient / treatment setting</span></div>`;
   const patientRows = (typeof PATIENT_INFO !== 'undefined' ? PATIENT_INFO : [])
     .map(p => `<p><strong>${p.label}:</strong> ${p.value}</p>`).join('');
