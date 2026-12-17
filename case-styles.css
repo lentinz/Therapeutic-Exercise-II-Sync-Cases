@@ -1,8 +1,8 @@
   :root {
     --paper: #FAFAF7; --paper-dim: #EEF2F3; --ink: #14213D; --ink-soft: #57657A;
-    --teal: #1E7F97; --teal-dim: #E1EEF1; --ochre: #9C6B2E; --ochre-dim: #F3EADA;
-    --forest: #27AE60; --forest-dim: #E1F7E9; --line: #DAE1E6; --line-strong: #AEB9C4;
-    --yellow: #B79328; --yellow-dim: #FBF3DD; --red: #B0402E; --red-dim: #F7E6E1;
+    --teal: #1B7288; --teal-dim: #E1EEF1; --ochre: #8C6029; --ochre-dim: #F3EADA;
+    --forest: #229955; --forest-dim: #E1F7E9; --line: #DAE1E6; --line-strong: #AEB9C4;
+    --yellow: #A28223; --yellow-dim: #FBF3DD; --red: #B0402E; --red-dim: #F7E6E1;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--paper); color: var(--ink); font-family: 'IBM Plex Sans', sans-serif; font-size: 15px; line-height: 1.55; }
@@ -58,6 +58,10 @@
   .main { padding: 44px 56px; max-width: 800px; }
   .eyebrow { color: var(--teal); font-weight: 600; font-size: 13px; margin-bottom: 6px; }
   h1.stage-title { font-size: 27px; font-weight: 600; margin: 0 0 18px 0; }
+  /* Headings are given tabindex="-1" in JS so focus can land there after a stage change (for
+     screen-reader/keyboard users); they're never reachable by Tab, so no visible ring is needed. */
+  h1.stage-title:focus { outline: none; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
   p.lede { color: var(--ink-soft); margin-bottom: 26px; max-width: 66ch; }
   .panel { border: 1px solid var(--line); background: #fff; padding: 22px 24px; margin-bottom: 18px; }
   .panel.dim { background: var(--paper-dim); }
@@ -79,7 +83,9 @@
   .finding { margin-top: 4px; padding: 14px 16px; border-left: 3px solid var(--line-strong); background: var(--paper-dim); font-size: 14px; }
   .finding-tag { font-weight: 600; font-size: 12px; display: block; margin-bottom: 4px; color: var(--teal); }
   .obj-category { margin-bottom: 34px; }
-  .obj-category-locked { opacity: 0.55; }
+  /* No opacity blend here (used to be opacity:0.55) — fading real text toward the background
+     dropped it below the 4.5:1 contrast minimum (caught by an axe-core scan). The lock icon and
+     "Complete the section above..." message already say it's locked without needing to fade the text. */
   .obj-category-locked .cat-sub { margin-bottom: 6px; }
   .locked-message { font-size: 13px; color: var(--ink-soft); padding: 10px 0; }
   .obj-category h3 { font-size: 16px; margin-bottom: 4px; }
@@ -90,6 +96,8 @@
   .imp-drag-list { list-style: none; padding: 0; margin: 0 0 18px 0; }
   .imp-drag-item { border: 1px solid var(--line); background: #fff; padding: 14px 16px; margin-bottom: 8px; cursor: grab; display: flex; align-items: center; gap: 12px; }
   .imp-drag-item.dragging { opacity: 0.4; }
+  .imp-reorder-btns { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+  .imp-reorder-btns .btn { padding: 2px 10px; line-height: 1.4; }
   .imp-rank { font-family: 'Source Serif 4', serif; font-weight: 600; font-size: 20px; color: var(--teal); width: 24px; }
   .imp-name { font-weight: 600; font-size: 14.5px; }
   .imp-desc { color: var(--ink-soft); font-size: 13px; margin-top: 2px; }
@@ -130,6 +138,9 @@
     .main { padding: 10px; max-width: 100%; }
     .panel { break-inside: avoid; }
     .cert-header { break-inside: avoid; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .case-ref-chevron, .sidebar { transition: none !important; }
   }
   .cert-header {
     background: var(--ink);

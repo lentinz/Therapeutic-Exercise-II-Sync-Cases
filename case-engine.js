@@ -39,12 +39,14 @@ function resumeSavedProgress() {
   }
   initShell();
   render();
+  focusStageHeading();
 }
 function discardSavedProgressAndStart() {
   clearSavedProgress();
   current = 0; maxVisited = 0;
   initShell();
   render();
+  focusStageHeading();
 }
 function renderResumePrompt() {
   initShell();
@@ -57,6 +59,7 @@ function renderResumePrompt() {
       <button class="btn secondary" style="margin-left:10px;" onclick="discardSavedProgressAndStart()">Start fresh</button>
     </div>
   `;
+  focusStageHeading();
 }
 
 const AUTHOR_CREDIT = "Case author: Zachary Lentini, PT, DPT";
@@ -154,7 +157,18 @@ function renderSidebar() {
   }).join('');
 }
 
-function goTo(stage) { current = stage; if (stage > maxVisited) maxVisited = stage; render(); window.scrollTo(0,0); closeSidebar(); }
+function goTo(stage) { current = stage; if (stage > maxVisited) maxVisited = stage; render(); window.scrollTo(0,0); closeSidebar(); focusStageHeading(); }
+
+// Moves keyboard/screen-reader focus to the new page's main heading after a stage change, so
+// assistive tech is told the view changed (not called from render() itself — render() also runs
+// after in-place selection toggles, where yanking focus back up to the heading would be disorienting).
+function focusStageHeading() {
+  const main = document.getElementById('main');
+  const heading = main && main.querySelector('h1');
+  if (!heading) return;
+  if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+  heading.focus({ preventScroll: true });
+}
 
 function render() {
   renderSidebar();
@@ -181,14 +195,18 @@ function checkMinWords(textareaId, btnId, min) {
   const ta = document.getElementById(textareaId);
   const btn = document.getElementById(btnId);
   if (!ta || !btn) return;
+  const wasDisabled = btn.disabled;
   btn.disabled = wordCount(ta.value) < min;
+  if (wasDisabled && !btn.disabled) announce('Minimum word count reached — the Continue button is now available.');
 }
 function checkWelcomeReady() {
   const nameEl = document.getElementById('groupNameInput');
   const ackEl = document.getElementById('ackCheckbox');
   const btn = document.getElementById('welcomeContinueBtn');
   if (!nameEl || !ackEl || !btn) return;
+  const wasDisabled = btn.disabled;
   btn.disabled = !(nameEl.value.trim().length > 0 && ackEl.checked);
+  if (wasDisabled && !btn.disabled) announce('The Begin button is now available.');
 }
 
 const RENDERERS = [renderWelcome, renderIntro, renderSubjOpen, renderSubjInterview, renderObjOpen, renderObjExamine, renderImpairments, renderTreatment]
@@ -237,7 +255,7 @@ function renderWelcome() {
     </div>
 
     <div class="panel">
-      <label style="font-weight:600; display:block; margin-bottom:10px;">Enter the names of everyone in your group (one per line, or separated by commas).</label>
+      <label for="groupNameInput" style="font-weight:600; display:block; margin-bottom:10px;">Enter the names of everyone in your group (one per line, or separated by commas).</label>
       <textarea id="groupNameInput" placeholder="e.g. Jane Smith, Alex Lee, Priya Patel" oninput="state.groupName = this.value; checkWelcomeReady(); saveProgress();">${state.groupName}</textarea>
       <div class="note">This will appear on your completion certificate at the end of the case.</div>
       <div style="margin-top:16px; display:flex; gap:10px; align-items:flex-start;">
@@ -287,19 +305,21 @@ function allChartOpened() {
 function openChartBlock(id) {
   if (!state.chartOpened.includes(id)) state.chartOpened.push(id);
   render();
+  announce(`${state.chartOpened.length} of ${CHART_REVIEW.length} chart review blocks opened.`);
+  refocusAfterToggle('chart_' + id, '[data-cat="chartReview"]');
 }
 function renderChartReviewBlock() {
   if (!HAS_CHART) return '';
   const title = (typeof CHART_REVIEW_TITLE !== 'undefined' && CHART_REVIEW_TITLE) || 'Chart Review';
   const intro = (typeof CHART_REVIEW_INTRO !== 'undefined' && CHART_REVIEW_INTRO) || 'Before you see the patient, review her chart. Click each block to open it. All blocks must be opened to continue.';
   return `
-    <div class="obj-category">
+    <div class="obj-category" data-cat="chartReview">
       <h3>${title} <span class="counter"><strong>${state.chartOpened.length} / ${CHART_REVIEW.length}</strong> opened</span></h3>
       <div class="cat-sub">${intro}</div>
       <div class="tile-grid">
         ${CHART_REVIEW.map(c => {
           const open = state.chartOpened.includes(c.id);
-          return `<button class="tile ${open ? 'selected' : ''}" ${open ? 'disabled' : `onclick="openChartBlock('${c.id}')"`}>
+          return `<button class="tile ${open ? 'selected' : ''}" ${open ? 'disabled' : `onclick="openChartBlock('${c.id}')"`} aria-pressed="${open}" id="chart_${c.id}">
             <span class="category-label">${c.desc}</span>${c.name}
           </button>`;
         }).join('')}
@@ -316,7 +336,7 @@ function renderSubjOpen() {
     <h1 class="stage-title">Initial Thoughts</h1>
     <p class="lede">Before interviewing the patient, consider what you already know from the case introduction.</p>
     <div class="panel">
-      <label style="font-weight:600; display:block; margin-bottom:10px;">What are your initial thoughts on this case? What are you curious about or concerned about? (minimum 10 words)</label>
+      <label for="subjOpenInput" style="font-weight:600; display:block; margin-bottom:10px;">What are your initial thoughts on this case? What are you curious about or concerned about? (minimum 10 words)</label>
       <textarea id="subjOpenInput" placeholder="Type your reasoning here..." ${locked ? 'readonly' : ''} oninput="state.subjOpen = this.value; checkMinWords('subjOpenInput','subjContinueBtn',10); saveProgress();">${state.subjOpen}</textarea>
     </div>
     <button class="btn" id="subjContinueBtn" disabled onclick="state.subjOpenLocked = true; saveAndGo('subjOpenInput','subjOpen',3);">Continue to Interview</button>
@@ -332,12 +352,13 @@ function renderSubjInterview() {
     <h1 class="stage-title">Select Your Questions</h1>
     <p class="lede">Choose the questions you'd prioritize asking this patient. You may select up to ${SUBJ_LIMIT} of ${SUBJ_QUESTIONS.length}.${locked ? ' Your selections are locked in and shown read-only below.' : ' Once selected, a question is locked in — choose carefully.'}</p>
     <div class="counter">Selected: <strong>${picked.length} / ${SUBJ_LIMIT}</strong></div>
-    <div class="tile-grid">
+    <div class="tile-grid" data-cat="subjInterview">
       ${SUBJ_QUESTIONS.map(q => {
         const isSel = picked.includes(q.id);
-        const inert = locked || isSel || picked.length >= SUBJ_LIMIT;
+        const limitReached = !locked && !isSel && picked.length >= SUBJ_LIMIT;
+        const inert = locked || isSel || limitReached;
         return `
-        <button class="tile ${isSel ? 'selected' : ''}" ${inert ? 'disabled' : ''} ${inert ? '' : `onclick="toggleSubj('${q.id}')"`}>
+        <button class="tile ${isSel ? 'selected' : ''}" ${inert ? 'disabled' : ''} aria-pressed="${isSel}" ${limitReached ? `title="Selection limit of ${SUBJ_LIMIT} reached"` : ''} ${inert ? '' : `onclick="toggleSubj('${q.id}')"`} id="subj_${q.id}">
           <span class="category-label">${q.cat}</span>${q.q}
         </button>
       `;
@@ -353,7 +374,7 @@ function renderSubjInterview() {
     <div class="note">${state.subjLocked ? 'Your selections are locked in.' : "You won't be able to change your selections once you move on to the next page."}</div>
   `;
 }
-function toggleSubj(id) { toggleInArr(state.subjPicked, id, SUBJ_LIMIT); render(); }
+function toggleSubj(id) { toggleInArr(state.subjPicked, id, SUBJ_LIMIT); render(); announce(`${state.subjPicked.length} of ${SUBJ_LIMIT} questions selected.`); refocusAfterToggle('subj_' + id, '[data-cat="subjInterview"]'); }
 
 function renderObjOpen() {
   const locked = state.objOpenLocked;
@@ -362,7 +383,7 @@ function renderObjOpen() {
     <h1 class="stage-title">What Would You Test?</h1>
     <p class="lede">Based on the subjective findings so far, what do you want to examine and why?</p>
     <div class="panel">
-      <label style="font-weight:600; display:block; margin-bottom:10px;">What would you want to test, and what are you hoping to rule in or out? (minimum 10 words)</label>
+      <label for="objOpenInput" style="font-weight:600; display:block; margin-bottom:10px;">What would you want to test, and what are you hoping to rule in or out? (minimum 10 words)</label>
       <textarea id="objOpenInput" placeholder="Type your reasoning here..." ${locked ? 'readonly' : ''} oninput="state.objOpen = this.value; checkMinWords('objOpenInput','objContinueBtn',10); saveProgress();">${state.objOpen}</textarea>
     </div>
     <button class="btn" id="objContinueBtn" disabled onclick="state.objOpenLocked = true; saveAndGo('objOpenInput','objOpen',5);">Continue to Exam Selection</button>
@@ -389,15 +410,16 @@ function renderObjCategory(title, sub, items, picked, limit, toggleFn, locked, u
     `;
   }
   return `
-    <div class="obj-category">
+    <div class="obj-category" data-cat="${toggleFn}">
       <h3>${title}</h3>
       <div class="cat-sub">${sub} — ${requirementText} <span class="counter"><strong>${picked.length} / ${limit}</strong></span></div>
       <div class="tile-grid">
         ${items.map(it => {
           const isSel = picked.includes(it.id);
-          const inert = locked || isSel || picked.length >= limit;
+          const limitReached = !locked && !isSel && picked.length >= limit;
+          const inert = locked || isSel || limitReached;
           return `
-          <button class="tile ${isSel ? 'selected' : ''}" ${inert ? 'disabled' : ''} ${inert ? '' : `onclick="${toggleFn}('${it.id}')"`}>
+          <button class="tile ${isSel ? 'selected' : ''}" ${inert ? 'disabled' : ''} aria-pressed="${isSel}" ${limitReached ? `title="Selection limit of ${limit} reached"` : ''} ${inert ? '' : `onclick="${toggleFn}('${it.id}')"`} id="objitem_${toggleFn}_${it.id}">
             <span class="category-label">${it.desc}</span>${it.name}
           </button>
         `;
@@ -438,9 +460,9 @@ function renderObjExamine() {
     <div class="note">${state.objLocked ? 'Your selections are locked in.' : "You won't be able to change your selections once you move on to the next page."}</div>
   `;
 }
-function toggleScreening(id) { toggleInArr(state.screeningPicked, id, SCREEN_LIMIT); render(); }
-function toggleDifferential(id) { toggleInArr(state.differentialPicked, id, DIFF_LIMIT); render(); }
-function toggleImpSearch(id) { toggleInArr(state.impairmentSearchPicked, id, IMPSEARCH_LIMIT); render(); }
+function toggleScreening(id) { toggleInArr(state.screeningPicked, id, SCREEN_LIMIT); render(); announce(`${state.screeningPicked.length} of ${SCREEN_LIMIT} selected.`); refocusAfterToggle('objitem_toggleScreening_' + id, '[data-cat="toggleScreening"]'); }
+function toggleDifferential(id) { toggleInArr(state.differentialPicked, id, DIFF_LIMIT); render(); announce(`${state.differentialPicked.length} of ${DIFF_LIMIT} selected.`); refocusAfterToggle('objitem_toggleDifferential_' + id, '[data-cat="toggleDifferential"]'); }
+function toggleImpSearch(id) { toggleInArr(state.impairmentSearchPicked, id, IMPSEARCH_LIMIT); render(); announce(`${state.impairmentSearchPicked.length} of ${IMPSEARCH_LIMIT} selected.`); refocusAfterToggle('objitem_toggleImpSearch_' + id, '[data-cat="toggleImpSearch"]'); }
 function toggleInArr(arr, id, limit) {
   const i = arr.indexOf(id);
   if (i >= 0) arr.splice(i,1);
@@ -477,18 +499,66 @@ function renderImpairments() {
     <div class="eyebrow">IMPAIRMENT PRIORITY</div>
     <h1 class="stage-title">Rank the Impairments You Found</h1>
     ${renderConsequenceNotes('impairments')}
-    <p class="lede">Only impairments you revealed during the objective exam appear here. Drag to reorder — the top ${maxRank} will carry forward to treatment, and this order is locked once you continue: ${slotPlanSentence(maxRank)}</p>
+    <p class="lede">Only impairments you revealed during the objective exam appear here. Drag to reorder, or use the Move up / Move down buttons — the top ${maxRank} will carry forward to treatment, and this order is locked once you continue: ${slotPlanSentence(maxRank)}</p>
     <ul class="imp-drag-list" id="impDragList">
       ${state.impairmentOrder.map((id, idx) => {
         const imp = IMPAIRMENTS[id];
+        const isFirst = idx === 0;
+        const isLast = idx === state.impairmentOrder.length - 1;
         return `<li class="imp-drag-item" draggable="true" data-id="${id}">
           <span class="imp-rank">${idx < maxRank ? idx+1 : '—'}</span>
-          <div><div class="imp-name">${imp.name}</div><div class="imp-desc">${buildImpairmentDesc(id)}</div></div>
+          <div style="flex:1;"><div class="imp-name">${imp.name}</div><div class="imp-desc">${buildImpairmentDesc(id)}</div></div>
+          <div class="imp-reorder-btns">
+            <button type="button" class="btn small secondary" id="moveUp_${id}" ${isFirst ? 'disabled' : ''} onclick="moveImpairment('${id}', -1)" aria-label="Move ${imp.name} up">&#9650;</button>
+            <button type="button" class="btn small secondary" id="moveDown_${id}" ${isLast ? 'disabled' : ''} onclick="moveImpairment('${id}', 1)" aria-label="Move ${imp.name} down">&#9660;</button>
+          </div>
         </li>`;
       }).join('')}
     </ul>
     <button class="btn" ${revealed.length === 0 ? 'disabled' : ''} onclick="confirmPriorities()">Continue to Treatment Selection</button>
   `;
+}
+
+// render() replaces #main's innerHTML wholesale, so the exact button a keyboard user just
+// activated is destroyed and recreated — the browser does NOT carry focus across that, it falls
+// back to <body>, forcing a keyboard-only user to re-Tab from the top of the page after every
+// single pick. This restores focus sensibly after a toggle: back onto the same control if it's
+// still focusable (e.g. toggling an exercise choice off again), otherwise onto the next focusable
+// control in the same scoped container (e.g. the next tile, once this one locks in as selected),
+// falling back to the stage's primary button as a last resort.
+function refocusAfterToggle(elId, containerSelector) {
+  const el = document.getElementById(elId);
+  if (el && !el.disabled) { el.focus(); return; }
+  const container = containerSelector ? document.querySelector(containerSelector) : null;
+  if (container) {
+    const next = container.querySelector('button:not(:disabled)');
+    if (next) { next.focus(); return; }
+  }
+  // Whole category just completed (every tile in it is now disabled) — the next thing a keyboard
+  // user needs is almost always the first tile of the section that just unlocked, which (in DOM
+  // order) is simply the first still-enabled tile anywhere on the page.
+  const anyTile = document.querySelector('#main .tile:not(:disabled)');
+  if (anyTile) { anyTile.focus(); return; }
+  const primary = document.querySelector('#main .btn:not(.secondary):not(:disabled)');
+  if (primary) primary.focus();
+}
+
+function moveImpairment(id, dir) {
+  const arr = state.impairmentOrder;
+  const i = arr.indexOf(id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= arr.length) return;
+  [arr[i], arr[j]] = [arr[j], arr[i]];
+  render();
+  announce(`${IMPAIRMENTS[id].name} moved to position ${j + 1} of ${arr.length}.`);
+  // Keep keyboard focus on a still-enabled button near the moved item instead of letting it
+  // fall back to <body> once the clicked button re-renders (and possibly becomes disabled at a boundary).
+  const upBtn = document.getElementById('moveUp_' + id);
+  const downBtn = document.getElementById('moveDown_' + id);
+  const preferred = dir < 0 ? upBtn : downBtn;
+  const fallback = dir < 0 ? downBtn : upBtn;
+  if (preferred && !preferred.disabled) preferred.focus();
+  else if (fallback && !fallback.disabled) fallback.focus();
 }
 
 function initDragList() {
@@ -555,14 +625,18 @@ function renderTreatment() {
       const committedOther = slots.find(s => s.type === 'other');
       const showInputRow = state.otherShown[impId] || !!committedOther;
       return `
-        <div class="impairment-block">
+        <div class="impairment-block" data-imp="${impId}">
           <h3>Priority #${rank} — ${imp.name}</h3>
           <div class="priority-tag">Select ${need} intervention${need>1?'s':''} total — from the list, written in, or a mix (${slots.length} / ${need} filled)</div>
-          ${options.map((ex, idx) => `
-            <div class="exercise-card ${menuChosenIdxs.includes(idx) ? 'selected' : ''}" onclick="toggleMenuExercise('${impId}', ${idx}, ${need})">
+          ${options.map((ex, idx) => {
+            const isSel = menuChosenIdxs.includes(idx);
+            const full = !isSel && slots.length >= need;
+            return `
+            <button type="button" class="tile exercise-card ${isSel ? 'selected' : ''}" ${full ? 'disabled' : ''} aria-pressed="${isSel}" onclick="toggleMenuExercise('${impId}', ${idx}, ${need})" id="excard_${impId}_${idx}">
               <div><div class="exercise-name">${ex.name}</div><div class="exercise-detail">${ex.desc}</div></div>
-            </div>
-          `).join('')}
+            </button>
+          `;
+          }).join('')}
           <div class="slot-note">Don't see a fit? Write in your own exercise for one slot:</div>
           ${showInputRow ? `
             <div style="display:flex; gap:8px; align-items:center;">
@@ -576,7 +650,7 @@ function renderTreatment() {
       `;
     }).join('')}
     <div class="panel dim">
-      <label style="font-weight:600; display:block; margin-bottom:10px;">Other interventions (manual therapy, modalities, etc.) — optional</label>
+      <label for="otherIntInput" style="font-weight:600; display:block; margin-bottom:10px;">Other interventions (manual therapy, modalities, etc.) — optional</label>
       <textarea id="otherIntInput" placeholder="Note anything else you'd include this session..." oninput="state.otherInterventions = this.value; saveProgress();">${state.otherInterventions}</textarea>
     </div>
     ${renderDosageBlocks(priorities)}
@@ -591,6 +665,8 @@ function toggleMenuExercise(impId, idx, need) {
   else if (slots.length < need) { slots.push({ type:'menu', idx }); }
   state.exerciseSlots[impId] = slots;
   render();
+  announce(`${slots.length} of ${need} interventions selected for ${IMPAIRMENTS[impId].name}.`);
+  refocusAfterToggle('excard_' + impId + '_' + idx, `[data-imp="${impId}"]`);
 }
 function addOtherExercise(impId) {
   state.otherShown[impId] = true;
@@ -653,7 +729,7 @@ function renderDosageBlocks(priorities) {
 
       const typeSelector = isWriteIn ? `
         <div class="dosage-field">
-          <label>Intervention type</label>
+          <label for="dosagetype_${key}">Intervention type</label>
           <select id="dosagetype_${key}" onchange="saveDosageField('${key}','dosageType',this.value); render();">
             <option value="resistance" ${isResistance ? 'selected' : ''}>Resistance / strengthening</option>
             <option value="hold" ${isHold ? 'selected' : ''}>Stretch / hold-based</option>
@@ -664,17 +740,17 @@ function renderDosageBlocks(priorities) {
       ` : '';
 
       const doseFields = isActivity ? `
-        <div class="dosage-field" style="flex:1 1 100%;"><label>Session details</label><input type="text" id="details_${key}" placeholder="e.g. 10 min NWB crutch gait, level surface, standby assist, verbal cueing" value="${d.details||''}" style="width:100%;" oninput="saveDosageField('${key}','details',this.value)"></div>
+        <div class="dosage-field" style="flex:1 1 100%;"><label for="details_${key}">Session details</label><input type="text" id="details_${key}" placeholder="e.g. 10 min NWB crutch gait, level surface, standby assist, verbal cueing" value="${d.details||''}" style="width:100%;" oninput="saveDosageField('${key}','details',this.value)"></div>
       ` : isMobilization ? `
-        <div class="dosage-field"><label>Sets</label><input type="number" id="sets_${key}" min="1" value="${d.sets||''}" style="width:70px;" oninput="saveDosageField('${key}','sets',this.value)"></div>
-        <div class="dosage-field"><label>Application Time</label><input type="number" id="holdtime_${key}" min="1" value="${d.holdtime||''}" style="width:70px;" oninput="saveDosageField('${key}','holdtime',this.value)"></div>
-        <div class="dosage-field"><label>Unit</label>
+        <div class="dosage-field"><label for="sets_${key}">Sets</label><input type="number" id="sets_${key}" min="1" value="${d.sets||''}" style="width:70px;" oninput="saveDosageField('${key}','sets',this.value)"></div>
+        <div class="dosage-field"><label for="holdtime_${key}">Application Time</label><input type="number" id="holdtime_${key}" min="1" value="${d.holdtime||''}" style="width:70px;" oninput="saveDosageField('${key}','holdtime',this.value)"></div>
+        <div class="dosage-field"><label for="holdunit_${key}">Unit</label>
           <select id="holdunit_${key}" onchange="saveDosageField('${key}','holdunit',this.value)">
             <option ${(d.holdunit==='sec'||!d.holdunit)?'selected':''}>sec</option>
             <option ${d.holdunit==='min'?'selected':''}>min</option>
           </select>
         </div>
-        <div class="dosage-field"><label>Grade</label>
+        <div class="dosage-field"><label for="mobgrade_${key}">Grade</label>
           <select id="mobgrade_${key}" onchange="saveDosageField('${key}','mobgrade',this.value)">
             <option value="" ${!d.mobgrade?'selected':''}>—</option>
             <option ${d.mobgrade==='I'?'selected':''}>I</option>
@@ -685,18 +761,18 @@ function renderDosageBlocks(priorities) {
           </select>
         </div>
       ` : isHold ? `
-        <div class="dosage-field"><label>Sets</label><input type="number" id="sets_${key}" min="1" value="${d.sets||''}" style="width:70px;" oninput="saveDosageField('${key}','sets',this.value)"></div>
-        <div class="dosage-field"><label>Hold Time</label><input type="number" id="holdtime_${key}" min="1" value="${d.holdtime||''}" style="width:70px;" oninput="saveDosageField('${key}','holdtime',this.value)"></div>
-        <div class="dosage-field"><label>Unit</label>
+        <div class="dosage-field"><label for="sets_${key}">Sets</label><input type="number" id="sets_${key}" min="1" value="${d.sets||''}" style="width:70px;" oninput="saveDosageField('${key}','sets',this.value)"></div>
+        <div class="dosage-field"><label for="holdtime_${key}">Hold Time</label><input type="number" id="holdtime_${key}" min="1" value="${d.holdtime||''}" style="width:70px;" oninput="saveDosageField('${key}','holdtime',this.value)"></div>
+        <div class="dosage-field"><label for="holdunit_${key}">Unit</label>
           <select id="holdunit_${key}" onchange="saveDosageField('${key}','holdunit',this.value)">
             <option ${(d.holdunit==='sec'||!d.holdunit)?'selected':''}>sec</option>
             <option ${d.holdunit==='min'?'selected':''}>min</option>
           </select>
         </div>
       ` : `
-        <div class="dosage-field"><label>Sets</label><input type="number" id="sets_${key}" min="1" value="${d.sets||''}" style="width:70px;" oninput="saveDosageField('${key}','sets',this.value)"></div>
-        <div class="dosage-field"><label>Reps</label><input type="number" id="reps_${key}" min="1" value="${d.reps||''}" style="width:70px;" oninput="saveDosageField('${key}','reps',this.value)"></div>
-        <div class="dosage-field"><label>Load type</label>
+        <div class="dosage-field"><label for="sets_${key}">Sets</label><input type="number" id="sets_${key}" min="1" value="${d.sets||''}" style="width:70px;" oninput="saveDosageField('${key}','sets',this.value)"></div>
+        <div class="dosage-field"><label for="reps_${key}">Reps</label><input type="number" id="reps_${key}" min="1" value="${d.reps||''}" style="width:70px;" oninput="saveDosageField('${key}','reps',this.value)"></div>
+        <div class="dosage-field"><label for="loadtype_${key}">Load type</label>
           <select id="loadtype_${key}" onchange="saveDosageField('${key}','loadtype',this.value)">
             <option ${d.loadtype==='Absolute'?'selected':''}>Absolute</option>
             <option ${d.loadtype==='%1RM'?'selected':''}>%1RM</option>
@@ -704,7 +780,7 @@ function renderDosageBlocks(priorities) {
             <option ${d.loadtype==='RPE'?'selected':''}>RPE</option>
           </select>
         </div>
-        <div class="dosage-field"><label>Load value</label><input type="text" id="loadval_${key}" placeholder="${(typeof LOAD_PLACEHOLDER !== 'undefined' && LOAD_PLACEHOLDER) || 'e.g. 3 lb or RPE 6'}" value="${d.loadval||''}" style="width:120px;" oninput="saveDosageField('${key}','loadval',this.value)"></div>
+        <div class="dosage-field"><label for="loadval_${key}">Load value</label><input type="text" id="loadval_${key}" placeholder="${(typeof LOAD_PLACEHOLDER !== 'undefined' && LOAD_PLACEHOLDER) || 'e.g. 3 lb or RPE 6'}" value="${d.loadval||''}" style="width:120px;" oninput="saveDosageField('${key}','loadval',this.value)"></div>
       `;
 
       return `
@@ -715,6 +791,7 @@ function renderDosageBlocks(priorities) {
             ${typeSelector}
             ${doseFields}
           </div>
+          <label for="rationale_${key}" class="sr-only">Rationale for ${slotLabel(impId, slot)}</label>
           <textarea id="rationale_${key}" placeholder="Why this exercise, at this dosage, for this patient right now?" oninput="saveDosageField('${key}','rationale',this.value)">${d.rationale||''}</textarea>
         </div>
       `;
@@ -775,31 +852,33 @@ function renderDischarge() {
     <h1 class="stage-title">${title}</h1>
     ${renderConsequenceNotes('discharge')}
     <p class="lede">${q}${locked ? ' Your selection is locked in.' : ' Choose one. Once you continue, your answer is locked in.'}</p>
-    <div class="tile-grid" style="grid-template-columns:1fr;">
+    <div class="tile-grid" style="grid-template-columns:1fr;" data-cat="discharge">
       ${DISCHARGE_OPTIONS.map(o => {
         const isSel = state.dischargePick === o.id;
-        return `<button class="tile ${isSel ? 'selected' : ''}" ${locked ? 'disabled' : `onclick="pickDischarge('${o.id}')"`}>${o.name}${o.desc ? `<span class="category-label" style="margin:3px 0 0 0;">${o.desc}</span>` : ''}</button>`;
+        return `<button class="tile ${isSel ? 'selected' : ''}" ${locked ? 'disabled' : `onclick="pickDischarge('${o.id}')"`} aria-pressed="${isSel}" id="discharge_${o.id}">${o.name}${o.desc ? `<span class="category-label" style="margin:3px 0 0 0;">${o.desc}</span>` : ''}</button>`;
       }).join('')}
     </div>
     ${DISCHARGE_WHY_PROMPT ? `<div class="panel" style="margin-top:18px;">
-      <label style="font-weight:600; display:block; margin-bottom:10px;">${DISCHARGE_WHY_PROMPT} (minimum 10 words)</label>
+      <label for="dischargeWhyInput" style="font-weight:600; display:block; margin-bottom:10px;">${DISCHARGE_WHY_PROMPT} (minimum 10 words)</label>
       <textarea id="dischargeWhyInput" placeholder="Type your reasoning here..." ${locked ? 'readonly' : ''} oninput="state.dischargeWhy = this.value; checkDischargeReady(); saveProgress();">${state.dischargeWhy}</textarea>
     </div>` : ''}
     <div class="panel" style="margin-top:18px;">
-      <label style="font-weight:600; display:block; margin-bottom:10px;">${pq} (minimum 10 words)</label>
+      <label for="dischargeInput" style="font-weight:600; display:block; margin-bottom:10px;">${pq} (minimum 10 words)</label>
       <textarea id="dischargeInput" placeholder="Type your reasoning here..." ${locked ? 'readonly' : ''} oninput="state.dischargeRationale = this.value; checkDischargeReady(); saveProgress();">${state.dischargeRationale}</textarea>
     </div>
     <button class="btn" id="dischargeContinueBtn" disabled onclick="state.dischargeLocked = true; state.dischargeRationale = document.getElementById('dischargeInput').value; const w = document.getElementById('dischargeWhyInput'); if (w) state.dischargeWhy = w.value; goTo(stageIndex('summary'));">Continue to Case Summary</button>
     <div class="note">${locked ? 'Your selection and response are locked in.' : "You won't be able to change your answer once you move on to the next page."}</div>
   `;
 }
-function pickDischarge(id) { state.dischargePick = id; render(); }
+function pickDischarge(id) { state.dischargePick = id; render(); refocusAfterToggle('discharge_' + id, '[data-cat="discharge"]'); }
 function checkDischargeReady() {
   const btn = document.getElementById('dischargeContinueBtn');
   const ta = document.getElementById('dischargeInput');
   if (!btn || !ta) return;
   const w = document.getElementById('dischargeWhyInput');
+  const wasDisabled = btn.disabled;
   btn.disabled = !(state.dischargePick && wordCount(ta.value) >= 10 && (!w || wordCount(w.value) >= 10));
+  if (wasDisabled && !btn.disabled) announce('The Continue button is now available.');
 }
 function renderDischargeSummary() {
   if (!HAS_DISCHARGE) return '';
@@ -834,6 +913,8 @@ function toggleDecision(stageId, partId, optId) {
   else if (part.limit === 1) { arr.length = 0; arr.push(optId); }
   else if (arr.length < part.limit) arr.push(optId);
   render();
+  announce(`${arr.length} of ${part.limit} selected.`);
+  refocusAfterToggle('decision_' + stageId + '_' + partId + '_' + optId, `[data-part="${partId}"]`);
 }
 function continueDecision(stageId) {
   state.decisionLocked[stageId] = true;
@@ -856,7 +937,7 @@ function renderDecisionStage(stage) {
         return `<div class="obj-category obj-category-locked"><h3>${part.heading || ''}</h3><div class="locked-message">&#128274; Complete the part above to unlock this one.</div></div>`;
       }
       return `
-        <div class="obj-category">
+        <div class="obj-category" data-part="${part.id}">
           ${part.heading ? `<h3>${part.heading}</h3>` : ''}
           ${renderConsequenceNotes('decision:' + stage.id, part.id)}
           ${part.context ? `<div class="panel dim decision-context">${part.context}</div>` : ''}
@@ -866,7 +947,7 @@ function renderDecisionStage(stage) {
               const isSel = picked.includes(o.id);
               const full = part.limit > 1 && picked.length >= part.limit && !isSel;
               const inert = locked || full;
-              return `<button class="tile ${isSel ? 'selected' : ''}" ${inert ? 'disabled' : `onclick="toggleDecision('${stage.id}','${part.id}','${o.id}')"`}>
+              return `<button class="tile ${isSel ? 'selected' : ''}" ${inert ? 'disabled' : `onclick="toggleDecision('${stage.id}','${part.id}','${o.id}')"`} aria-pressed="${isSel}" ${full && !locked ? `title="Selection limit of ${part.limit} reached"` : ''} id="decision_${stage.id}_${part.id}_${o.id}">
                 ${o.name ? `<span style="display:block;">${o.name}</span>` : ''}${o.desc ? `<span class="category-label" style="margin:3px 0 0 0; font-weight:400;">${o.desc}</span>` : ''}
               </button>`;
             }).join('')}
@@ -1126,6 +1207,27 @@ function updateCaseRefVisibility() {
   appEl.classList.toggle('has-case-ref', showCaseRef);
 }
 
+function ensureLiveRegion() {
+  if (document.getElementById('liveRegion')) return;
+  const region = document.createElement('div');
+  region.id = 'liveRegion';
+  region.className = 'sr-only';
+  region.setAttribute('aria-live', 'polite');
+  region.setAttribute('role', 'status');
+  document.body.appendChild(region);
+}
+// Announces a status update to screen-reader users (selection counts, a section unlocking, a
+// Continue button becoming available, an incorrect access code, etc.) without any visible UI change
+// for sighted/mouse users — the region itself is visually hidden via .sr-only.
+function announce(msg) {
+  const region = document.getElementById('liveRegion');
+  if (!region) return;
+  region.textContent = '';
+  // Re-set on a timeout so repeating the same message back-to-back is still announced
+  // (screen readers only fire on a text-content *change*, so an identical string needs the clear-then-set).
+  setTimeout(() => { region.textContent = msg; }, 50);
+}
+
 function ensureMobileSidebarControls() {
   if (document.getElementById('sidebarToggleBtn')) return;
   const appEl = document.querySelector('.app');
@@ -1173,6 +1275,7 @@ function initShell() {
   document.title = CASE_NUMBER + ': ' + CASE_TITLE;
   ensureCaseRefSidebar();
   ensureMobileSidebarControls();
+  ensureLiveRegion();
 }
 
 function bootCase() {
@@ -1181,6 +1284,7 @@ function bootCase() {
   } else {
     initShell();
     render();
+    focusStageHeading();
   }
 }
 
@@ -1202,7 +1306,7 @@ function renderPasswordGate(showError) {
       <div class="panel">
         <input type="password" id="casePasswordInput" placeholder="Access code" style="font-size:15px; padding:10px 12px; width:100%; box-sizing:border-box; border:1px solid var(--line);" onkeydown="if(event.key==='Enter') attemptPasswordUnlock();">
         <button class="btn" style="margin-top:12px;" onclick="attemptPasswordUnlock()">Unlock</button>
-        ${showError ? '<div class="note" style="color:var(--red); margin-top:10px;">Incorrect code — try again.</div>' : ''}
+        ${showError ? '<div class="note" role="alert" style="color:var(--red); margin-top:10px;">Incorrect code — try again.</div>' : ''}
       </div>
     </div>
   `;
