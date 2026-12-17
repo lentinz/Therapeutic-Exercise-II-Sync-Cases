@@ -27,7 +27,7 @@ if (!shellPath || !enginePath || !outPath) {
 // ---------- Data extraction ----------
 const FIELDS = ['CASE_NUMBER','CASE_TITLE','CASE_SCENE','PATIENT_INFO','GUEST_CREDIT','CASE_SPECIFIC_OBJECTIVES','CASE_TAKEAWAYS',
   'INSTRUCTOR_OVERVIEW','DISCUSSION_PROMPTS','REFERENCES','RANK_LIMIT','SLOT_PLAN','IDEAL_RANKING_NOTE','DOSAGE_NOTE',
-  'SUBJ_QUESTIONS','SUBJ_LIMIT','SCREENING','SCREEN_LIMIT','SCREEN_TITLE','DIFFERENTIAL','DIFF_LIMIT','IMPSEARCH','IMPSEARCH_LIMIT',
+  'SUBJ_QUESTIONS','SUBJ_LIMIT','SCREENING','SCREEN_LIMIT','SCREEN_TITLE','IMPSEARCH_TITLE','DIFFERENTIAL','DIFF_LIMIT','IMPSEARCH','IMPSEARCH_LIMIT',
   'IMPAIRMENTS','EXERCISES','ROM_DATA','CHART_REVIEW','CHART_REVIEW_TITLE','DISCHARGE_OPTIONS','DISCHARGE_TITLE','DISCHARGE_QUESTION',
   'DISCHARGE_WHY','DISCHARGE_PROMPT','DISCHARGE_KEY_POINTS','DECISION_STAGES','CONSEQUENCES'];
 const html = fs.readFileSync(shellPath, 'utf8');
@@ -147,7 +147,7 @@ const mech = [];
 if (C.SUBJ_QUESTIONS) mech.push(['Subjective interview', `Pick up to ${C.SUBJ_LIMIT} of ${C.SUBJ_QUESTIONS.length}`, 'Tiered; revealed on summary']);
 if (C.SCREENING) mech.push([C.SCREEN_TITLE || 'Safety and Gross Movement Screening', `Pick ${C.SCREEN_LIMIT} of ${C.SCREENING.length}`, 'Tiered; revealed on summary']);
 if (C.DIFFERENTIAL && C.DIFFERENTIAL.length) mech.push(['Differential diagnosis', `Pick ${C.DIFF_LIMIT} of ${C.DIFFERENTIAL.length}`, 'Tiered; revealed on summary']);
-if (C.IMPSEARCH) mech.push(['Body structure & function', `Pick ${C.IMPSEARCH_LIMIT} of ${C.IMPSEARCH.length}`, 'Tiered; only these picks reveal impairments']);
+if (C.IMPSEARCH) mech.push([C.IMPSEARCH_TITLE || 'Body structure & function', `Pick ${C.IMPSEARCH_LIMIT} of ${C.IMPSEARCH.length}`, 'Tiered; only these picks reveal impairments']);
 mech.push(['Impairment priority', `Rank revealed impairments; top ${rankLimit} carry forward`, 'Impairment tiers shown for reference; ranking discussed in debrief']);
 mech.push(['Treatment', plan.slice(0, rankLimit).map((n, i) => `#${i + 1}: ${n} slot${n === 1 ? '' : 's'}`).join(', '), 'Menu tiers shown with reveal text; dosage not scored']);
 (C.DECISION_STAGES || []).forEach(d => mech.push([d.title, d.parts.map(p => `Pick ${p.limit} of ${p.options.length}`).join('; '), 'Tiered; revealed on summary with reasoning']));
@@ -169,7 +169,7 @@ if (C.CHART_REVIEW && C.CHART_REVIEW.length) {
 body.push(...category('Subjective interview', null, C.SUBJ_QUESTIONS, 'q', 'a', "Patient's answer", C.SUBJ_LIMIT));
 body.push(...category(C.SCREEN_TITLE || 'Safety and gross movement screening', null, C.SCREENING, 'name', 'result', 'Result', C.SCREEN_LIMIT));
 if (C.DIFFERENTIAL && C.DIFFERENTIAL.length) body.push(...category('Differential diagnosis', null, C.DIFFERENTIAL, 'name', 'result', 'Result', C.DIFF_LIMIT));
-body.push(...category('Body structure & function measurements', null, C.IMPSEARCH, 'name', 'result', 'Result', C.IMPSEARCH_LIMIT));
+body.push(...category(C.IMPSEARCH_TITLE || 'Body structure & function measurements', null, C.IMPSEARCH, 'name', 'result', 'Result', C.IMPSEARCH_LIMIT));
 
 // Impairments
 if (C.IMPAIRMENTS) {

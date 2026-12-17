@@ -12,6 +12,8 @@
 const COURSE_TITLE = "DPHT 7250: THERAPEUTIC EXERCISE II";
 // Optional per-case override for the screening section's title (SCREEN_TITLE) and subtitle (SCREEN_SUB).
 const SCREEN_SECTION_TITLE = (typeof SCREEN_TITLE !== 'undefined' && SCREEN_TITLE) || 'Safety and Gross Movement Screening';
+// Optional per-case override for the impairment-measure section's title (IMPSEARCH_TITLE) and subtitle (IMPSEARCH_SUB).
+const IMPSEARCH_SECTION_TITLE = (typeof IMPSEARCH_TITLE !== 'undefined' && IMPSEARCH_TITLE) || 'Body Structure & Function Measurements';
 const STORAGE_KEY = 'caseProgress::' + CASE_NUMBER + '::' + CASE_TITLE;
 
 function saveProgress() {
@@ -403,7 +405,7 @@ function renderObjExamine() {
   const locked = state.objLocked;
   const categories = [
     { title: SCREEN_SECTION_TITLE, sub: (typeof SCREEN_SUB !== 'undefined' && SCREEN_SUB) || 'Rule out non-musculoskeletal sources and assess gross movement patterns', items: SCREENING, picked: state.screeningPicked, limit: SCREEN_LIMIT, toggleFn: 'toggleScreening' },
-    { title: 'Body Structure & Function Measurements', sub: 'Only impairments revealed here will be available to prioritize next', items: IMPSEARCH, picked: state.impairmentSearchPicked, limit: IMPSEARCH_LIMIT, toggleFn: 'toggleImpSearch' }
+    { title: IMPSEARCH_SECTION_TITLE, sub: (typeof IMPSEARCH_SUB !== 'undefined' && IMPSEARCH_SUB) || 'Only impairments revealed here will be available to prioritize next', items: IMPSEARCH, picked: state.impairmentSearchPicked, limit: IMPSEARCH_LIMIT, toggleFn: 'toggleImpSearch' }
   ];
   if (hasDifferential) {
     categories.push({ title: 'Differential Diagnosis Assessments', sub: 'Differentiate between plausible sources of the presentation', items: DIFFERENTIAL, picked: state.differentialPicked, limit: DIFF_LIMIT, toggleFn: 'toggleDifferential' });
@@ -1014,7 +1016,7 @@ function renderSummary() {
     ${tierFeedbackBlock('Subjective Questions', state.subjPicked, SUBJ_QUESTIONS)}
     ${tierFeedbackBlock(SCREEN_SECTION_TITLE, state.screeningPicked, SCREENING)}
     ${(typeof DIFFERENTIAL !== 'undefined' && DIFFERENTIAL.length > 0) ? tierFeedbackBlock('Differential Diagnosis Assessments', state.differentialPicked, DIFFERENTIAL) : ''}
-    ${tierFeedbackBlock('Body Structure & Function Measurements', state.impairmentSearchPicked, IMPSEARCH)}
+    ${tierFeedbackBlock(IMPSEARCH_SECTION_TITLE, state.impairmentSearchPicked, IMPSEARCH)}
 
     <h1 class="stage-title" style="font-size:19px; margin-top:26px;">Impairment Prioritization</h1>
     <div class="panel">
