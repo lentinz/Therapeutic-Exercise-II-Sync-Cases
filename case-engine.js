@@ -152,7 +152,7 @@ function renderSidebar() {
   }).join('');
 }
 
-function goTo(stage) { current = stage; if (stage > maxVisited) maxVisited = stage; render(); window.scrollTo(0,0); }
+function goTo(stage) { current = stage; if (stage > maxVisited) maxVisited = stage; render(); window.scrollTo(0,0); closeSidebar(); }
 
 function render() {
   renderSidebar();
@@ -1112,6 +1112,32 @@ function updateCaseRefVisibility() {
   appEl.classList.toggle('has-case-ref', showCaseRef);
 }
 
+function ensureMobileSidebarControls() {
+  if (document.getElementById('sidebarToggleBtn')) return;
+  const appEl = document.querySelector('.app');
+  if (!appEl) return;
+  const toggleBtn = document.createElement('button');
+  toggleBtn.className = 'sidebar-toggle';
+  toggleBtn.id = 'sidebarToggleBtn';
+  toggleBtn.setAttribute('aria-label', 'Show case navigation');
+  toggleBtn.innerHTML = '&#9776;'; // hamburger icon
+  toggleBtn.onclick = toggleSidebar;
+  const backdrop = document.createElement('div');
+  backdrop.className = 'sidebar-backdrop';
+  backdrop.id = 'sidebarBackdrop';
+  backdrop.onclick = closeSidebar;
+  appEl.prepend(backdrop);
+  appEl.prepend(toggleBtn);
+}
+function toggleSidebar() {
+  const appEl = document.querySelector('.app');
+  if (appEl) appEl.classList.toggle('sidebar-open');
+}
+function closeSidebar() {
+  const appEl = document.querySelector('.app');
+  if (appEl) appEl.classList.remove('sidebar-open');
+}
+
 function renderCredit() {
   const creditEl = document.querySelector('.author-credit');
   if (!creditEl) return;
@@ -1132,6 +1158,7 @@ function initShell() {
   renderCredit();
   document.title = CASE_NUMBER + ': ' + CASE_TITLE;
   ensureCaseRefSidebar();
+  ensureMobileSidebarControls();
 }
 
 function bootCase() {

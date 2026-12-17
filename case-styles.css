@@ -22,6 +22,29 @@
     .app.has-case-ref { grid-template-columns: 260px 1fr; }
     .case-ref-sidebar { display: none !important; }
   }
+  .sidebar-toggle { display: none; }
+  .sidebar-backdrop { display: none; }
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr !important; }
+    .sidebar {
+      position: fixed; top: 0; left: 0; bottom: 0; width: 260px; z-index: 60;
+      transform: translateX(-100%); transition: transform 0.22s ease;
+      box-shadow: 2px 0 18px rgba(0,0,0,0.18); overflow-y: auto;
+    }
+    .app.sidebar-open .sidebar { transform: translateX(0); }
+    .sidebar-toggle {
+      display: flex; align-items: center; justify-content: center;
+      position: fixed; top: 14px; left: 14px; z-index: 70;
+      width: 40px; height: 40px; border: none; border-radius: 8px;
+      background: var(--ink); color: var(--paper); font-size: 18px; cursor: pointer;
+    }
+    .sidebar-backdrop {
+      position: fixed; inset: 0; z-index: 55; background: rgba(0,0,0,0.35);
+    }
+    .app:not(.sidebar-open) .sidebar-backdrop { display: none; }
+    .app.sidebar-open .sidebar-backdrop { display: block; }
+    .main { padding-top: 72px; }
+  }
   .sidebar { border-right: 1px solid var(--line); padding: 28px 22px; background: var(--paper-dim); }
   .sidebar-title { font-size: 10.5px; letter-spacing: 0.02em; color: var(--teal); font-weight: 600; margin-bottom: 4px; }
   .sidebar-case { font-family: 'Source Serif 4', serif; font-size: 19px; font-weight: 600; margin-bottom: 28px; line-height: 1.3; }
@@ -102,7 +125,7 @@
   .author-credit { position: fixed; bottom: 10px; right: 14px; font-size: 11px; color: var(--ink-soft); background: var(--paper); padding: 3px 8px; border: 1px solid var(--line); z-index: 20; }
   @media print {
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
-    .sidebar, .btn, #printBar, .cert-field, .author-credit, .case-ref-sidebar { display: none !important; }
+    .sidebar, .btn, #printBar, .cert-field, .author-credit, .case-ref-sidebar, .sidebar-toggle, .sidebar-backdrop { display: none !important; }
     .app { display: block; }
     .main { padding: 10px; max-width: 100%; }
     .panel { break-inside: avoid; }
